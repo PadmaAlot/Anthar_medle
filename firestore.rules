@@ -1,0 +1,150 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: /songs/{songId}
+    // Document ID: Unique ID for the song entry.
+    // Fields:
+    //   - id: string (optional)
+    //   - title: string (required)
+    //   - movie: string (required)
+    //   - year: number (optional)
+    //   - hero: string (optional)
+    //   - heroine: string (optional)
+    //   - musicDirector: string (optional)
+    //   - startingLetter: string (required)
+    //   - endingLetter: string (required)
+    //   - lyricsSnippet: string (optional)
+    //   - warning: string (optional)
+    //   - addedBy: string (required, UID of the user)
+    //   - createdAt: timestamp (required)
+    //
+    // Collection: /games/{gameId}
+    // Document ID: Unique ID for the game session.
+    // Fields:
+    //   - id: string (optional)
+    //   - userId: string (required, UID of the player)
+    //   - gameMode: string (required, enum: ["vs_ai", "vs_user"])
+    //   - currentCategory: string (optional)
+    //   - selectedValue: string (optional)
+    //   - history: list (optional, list of song objects)
+    //   - score: number (optional)
+    //   - player2Score: number (optional)
+    //   - lastEndingLetter: string (optional)
+    //   - isUserTurn: boolean (optional)
+    //   - gameOver: boolean (optional)
+    //   - updatedAt: timestamp (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "padmavathi.p0818@gmail.com" && request.auth.token.email_verified == true)); // Default admin
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidString(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(field, minLen, maxLen) {
+      return !(field in request.resource.data) ||
+        (request.resource.data[field] is string &&
+         request.resource.data[field].size() >= minLen &&
+         request.resource.data[field].size() <= maxLen);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isRecent(time) {
+      return time > request.time - duration.value(5, 'm') && time < request.time + duration.value(5, 'm');
+    }
+
+    function isValidSong(data) {
+      return hasRequiredFields(['title', 'movie', 'startingLetter', 'endingLetter', 'addedBy', 'createdAt']) &&
+        isValidString('title', 1, 200) &&
+        isValidString('movie', 1, 200) &&
+        isValidString('startingLetter', 1, 10) &&
+        isValidString('endingLetter', 1, 10) &&
+        (data.addedBy == request.auth.uid || data.addedBy == 'ai-assistant') &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGame(data) {
+      return hasRequiredFields(['userId', 'mode', 'updatedAt']) &&
+        data.userId == request.auth.uid &&
+        data.mode in ['vs_ai', 'vs_user'] &&
+        data.updatedAt is timestamp &&
+        (!( 'score' in data ) || data.score is number) &&
+        (!( 'player2Score' in data ) || data.player2Score is number) &&
+        (!( 'history' in data ) || data.history is list);
+    }
+
+    function isValidUser(data) {
+      return hasRequiredFields(['uid', 'email', 'role']) &&
+        data.uid == request.auth.uid &&
+        isValidEmail(data.email) &&
+        data.role in ['user', 'admin'];
+    }
+
+    // ===============================================================
+    // Match Rules
+    // ===============================================================
+
+    // Songs collection: Publicly readable, but only authenticated users can add.
+    match /songs/{songId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidSong(request.resource.data);
+      allow update, delete: if isAdmin(); // Only admins can modify the global database
+    }
+
+    // Games collection: Only the owner can read/write their own game sessions.
+    match /games/{gameId} {
+      allow read: if isAuthenticated() && (resource == null || resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && isValidGame(request.resource.data);
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid && isValidGame(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Users collection: For role-based access control.
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data) && request.resource.data.role == 'user';
+      allow update: if isAdmin(); // Only admins can change roles
+      allow delete: if isAdmin();
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

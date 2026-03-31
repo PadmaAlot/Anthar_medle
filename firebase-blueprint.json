@@ -1,0 +1,59 @@
+{
+  "entities": {
+    "Song": {
+      "title": "Song",
+      "description": "A Telugu song with its metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique ID for the song entry." },
+        "title": { "type": "string", "description": "The title of the song." },
+        "movie": { "type": "string", "description": "The movie the song belongs to." },
+        "year": { "type": "number", "description": "The release year of the movie." },
+        "hero": { "type": "string", "description": "The lead actor in the movie." },
+        "heroine": { "type": "string", "description": "The lead actress in the movie." },
+        "musicDirector": { "type": "string", "description": "The music director of the song." },
+        "startingLetter": { "type": "string", "description": "The starting Telugu letter of the song." },
+        "endingLetter": { "type": "string", "description": "The ending Telugu letter of the song." },
+        "lyricsSnippet": { "type": "string", "description": "A short snippet of the song's lyrics." },
+        "warning": { "type": "string", "description": "Any warning or recognition note." },
+        "addedBy": { "type": "string", "description": "The UID of the user who added the song." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "When the song was added." }
+      },
+      "required": ["title", "movie", "startingLetter", "endingLetter", "addedBy", "createdAt"]
+    },
+    "Game": {
+      "title": "Game Session",
+      "description": "An active or completed Anthakshari game session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique ID for the game session." },
+        "userId": { "type": "string", "description": "The UID of the player." },
+        "gameMode": { "type": "string", "enum": ["vs_ai", "vs_user"], "description": "The mode of the game." },
+        "currentCategory": { "type": "string", "description": "The selected category." },
+        "selectedValue": { "type": "string", "description": "The selected value within the category." },
+        "history": { 
+          "type": "array", 
+          "items": { "$ref": "Song" },
+          "description": "List of songs played in this session."
+        },
+        "score": { "type": "number", "description": "Player 1's score." },
+        "player2Score": { "type": "number", "description": "Player 2's score (if applicable)." },
+        "lastEndingLetter": { "type": "string", "description": "The last ending letter in the sequence." },
+        "isUserTurn": { "type": "boolean", "description": "Whether it is currently the user's turn." },
+        "gameOver": { "type": "boolean", "description": "Whether the game has ended." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp." }
+      },
+      "required": ["userId", "gameMode", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/songs/{songId}": {
+      "schema": "Song",
+      "description": "Global collection of all songs played by all users."
+    },
+    "/games/{gameId}": {
+      "schema": "Game",
+      "description": "Collection of game sessions per user."
+    }
+  }
+}

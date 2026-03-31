@@ -1,0 +1,5 @@
+{
+  "name": "Telugu Anthakshari Game",
+  "description": "A fun Telugu music Anthakshari game with categories like Year, Hero, Heroine, Music Director, and Alphabet.",
+  "requestFramePermissions": ["microphone"]
+}
