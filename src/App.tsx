@@ -24,7 +24,9 @@ import {
   AlertCircle,
   Database,
   Download,
-  History
+  History,
+  FileText,
+  RefreshCw
 } from 'lucide-react';
 import { 
   auth, 
@@ -50,6 +52,8 @@ import {
   where
 } from './firebase';
 import { GoogleGenAI, Modality } from "@google/genai";
+import { Category, Song, GameState, GameMode } from './types';
+import { CATEGORIES, TELUGU_ALPHABET, SAMPLE_SONGS } from './constants';
 
 // Error Boundary Component
 interface ErrorBoundaryProps {
@@ -106,8 +110,6 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
     return (this as any).props.children;
   }
 }
-import { Category, Song, GameState, GameMode } from './types';
-import { CATEGORIES, TELUGU_ALPHABET, SAMPLE_SONGS } from './constants';
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
 
@@ -779,6 +781,50 @@ export default function App() {
     setError(null);
   };
 
+  const quickRestart = () => {
+    if (!gameState.selectedValue) return;
+    
+    setGameState(prev => ({
+      ...prev,
+      history: [],
+      lastEndingLetter: null,
+      isUserTurn: true,
+      score: 0,
+      player2Score: 0,
+      gameOver: false
+    }));
+    setError(null);
+  };
+
+  const downloadData = (data: any[], filename: string, format: 'json' | 'csv') => {
+    let content = '';
+    let mimeType = '';
+
+    if (format === 'json') {
+      content = JSON.stringify(data, null, 2);
+      mimeType = 'application/json';
+    } else {
+      // CSV
+      if (data.length === 0) return;
+      const headers = Object.keys(data[0]).join(',');
+      const rows = data.map(obj => 
+        Object.values(obj).map(val => 
+          typeof val === 'string' ? `"${val.replace(/"/g, '""')}"` : val
+        ).join(',')
+      ).join('\n');
+      content = `${headers}\n${rows}`;
+      mimeType = 'text/csv';
+    }
+
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${filename}.${format}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const renderIcon = (iconName: string) => {
     switch (iconName) {
       case 'Calendar': return <Calendar className="w-6 h-6" />;
@@ -956,6 +1002,35 @@ export default function App() {
           </div>
           <div className="flex items-center gap-2">
             <button 
+              onClick={quickRestart}
+              className="p-2 bg-amber-50 text-amber-600 rounded-full hover:bg-amber-100 transition-colors"
+              title="Quick Restart (Same Category)"
+            >
+              <RefreshCw className="w-4 h-4" />
+            </button>
+            <div className="relative group/download">
+              <button 
+                className="p-2 bg-blue-50 text-blue-600 rounded-full hover:bg-blue-100 transition-colors"
+                title="Download Game History"
+              >
+                <Download className="w-4 h-4" />
+              </button>
+              <div className="absolute right-0 top-full mt-2 w-40 bg-white rounded-xl shadow-xl border border-slate-100 py-2 hidden group-hover/download:block z-20">
+                <button 
+                  onClick={() => downloadData(gameState.history, 'current_game', 'json')}
+                  className="w-full px-4 py-2 text-left text-sm hover:bg-slate-50 flex items-center gap-2"
+                >
+                  <Database className="w-3 h-3" /> JSON Format
+                </button>
+                <button 
+                  onClick={() => downloadData(gameState.history, 'current_game', 'csv')}
+                  className="w-full px-4 py-2 text-left text-sm hover:bg-slate-50 flex items-center gap-2"
+                >
+                  <FileText className="w-3 h-3" /> CSV Format
+                </button>
+              </div>
+            </div>
+            <button 
               onClick={() => setShowDatabase(true)}
               className="p-2 bg-rose-50 text-rose-500 rounded-full hover:bg-rose-100 transition-colors"
               title="View Song Database"
@@ -1043,13 +1118,22 @@ export default function App() {
             </div>
             <h2 className="text-3xl font-bold text-slate-900 mb-2">Game Over!</h2>
             <p className="text-slate-500 mb-6">You scored {gameState.score} points</p>
-            <button 
-              onClick={resetGame}
-              className="w-full py-4 bg-rose-500 text-white rounded-2xl font-bold text-lg shadow-lg shadow-rose-200 flex items-center justify-center gap-2"
-            >
-              <RotateCcw className="w-5 h-5" />
-              Play Again
-            </button>
+            <div className="flex flex-col gap-3">
+              <button 
+                onClick={quickRestart}
+                className="w-full py-4 bg-amber-500 text-white rounded-2xl font-bold text-lg shadow-lg shadow-amber-200 flex items-center justify-center gap-2"
+              >
+                <RefreshCw className="w-5 h-5" />
+                Quick Restart
+              </button>
+              <button 
+                onClick={resetGame}
+                className="w-full py-4 bg-rose-500 text-white rounded-2xl font-bold text-lg shadow-lg shadow-rose-200 flex items-center justify-center gap-2"
+              >
+                <RotateCcw className="w-5 h-5" />
+                New Category
+              </button>
+            </div>
           </motion.div>
         </div>
       )}
@@ -1185,23 +1269,22 @@ export default function App() {
                 )}
               </div>
 
-              <div className="p-4 border-t border-slate-100 bg-white flex gap-3">
+              <div className="p-4 border-t border-slate-100 bg-white flex flex-wrap gap-3">
                 <button 
-                  onClick={() => {
-                    const blob = new Blob([JSON.stringify(globalHistory, null, 2)], { type: 'application/json' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = 'anthakshari_db.json';
-                    a.click();
-                  }}
-                  className="flex-1 py-3 bg-slate-100 text-slate-600 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-slate-200 transition-all"
+                  onClick={() => downloadData(globalHistory, 'anthakshari_db', 'json')}
+                  className="flex-1 min-w-[140px] py-3 bg-slate-100 text-slate-600 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-slate-200 transition-all"
                 >
-                  <Download className="w-4 h-4" /> Export JSON
+                  <Database className="w-4 h-4" /> Export JSON
+                </button>
+                <button 
+                  onClick={() => downloadData(globalHistory, 'anthakshari_db', 'csv')}
+                  className="flex-1 min-w-[140px] py-3 bg-slate-100 text-slate-600 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-slate-200 transition-all"
+                >
+                  <FileText className="w-4 h-4" /> Export CSV
                 </button>
                 <button 
                   onClick={() => setShowDatabase(false)}
-                  className="flex-1 py-3 bg-rose-500 text-white rounded-xl font-bold hover:bg-rose-600 transition-all"
+                  className="w-full py-3 bg-rose-500 text-white rounded-xl font-bold hover:bg-rose-600 transition-all"
                 >
                   Close
                 </button>
